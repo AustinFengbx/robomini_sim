@@ -246,3 +246,24 @@ ros2 topic list | wc -l
 ros2 topic echo /rune/state --once | grep -E "mode|speed"
 ros2 topic hz /camera/image_raw 2>&1 | grep "average rate" | tail -1
 ```
+
+## 命中率排查与调优记录
+
+目标：每个有效命中消耗尽量少的球（每发球消耗 10 能量）。
+
+视觉侧关键设置（`vision_node_cpp`）：
+
+- `single_shot=true`、`shot_interval_ms=900`：每次只打一发，等冷却和重新稳定后再打，避免命中换靶后继续打旧靶。
+- `aim_tolerance_deg=1.5`、`fire_stable_frames=5`：瞄准残差连续小于 1.5° 才开火。
+- `aim.muzzle_y_m=0.075`、`aim.muzzle_z_m=0.059`：相机与枪口位置差补偿（相机系：向下为正、向前为正）。
+- 动靶提前量：节点用低通后的云台关节角速度乘以（飞行时间 + 伺服滞后 1/(12·gain)）计算，不再使用算法内部图像位移提前量（`aim.lead_enable=0`）。
+- 速度前馈改为 0（实测前馈与伺服内环耦合会振荡）。
+
+实测（120 秒连续开火，四阶段都完成）：`mode_hits = [5, 5, 20, 15]`，45/50 发有效，命中率 90%；另一轮 61/68 ≈ 89.7%。
+
+关键前提：**清场必须彻底**。残留的 `parameter_bridge` 也会吃满 CPU，帧率一掉，跟踪滞后变大、命中率掉到 50% 以下。`run_sim.sh stop` 已包含杀 `parameter_bridge`。测试脚本如果自己杀进程，也要把 `parameter_bridge` 算进去。
+
+调试日志（Gazebo 控制台）：
+
+- `MISS mode=... pending=... pdist=...`：球越过靶面但没命中，记录相对当前待激活靶的偏差；`pdist` 大于 `hitRadius = 0.0975 + 0.02 ≈ 0.1175 m` 即脱靶。
+- `HIT ...`：正常命中事件；一个球可能产生 1 条有效 + 重复的无效事件，统计命中率应以每发球是否有效为准，不要数无效日志条数。

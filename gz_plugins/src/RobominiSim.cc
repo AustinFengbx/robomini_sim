@@ -1840,7 +1840,68 @@ class RobominiSim::Impl
     }
 
     if (bestT > 1.0)
+    {
+      // 诊断：球越过靶面平面但没有命中时，记录最近靶的偏差
+      const double d0 = _prev.Y() - axis.Y();
+      const double d1 = _curr.Y() - axis.Y();
+      if ((d0 > 0.0 && d1 <= 0.0) || (d0 < 0.0 && d1 >= 0.0))
+      {
+        const double denom = d0 - d1;
+        if (std::abs(denom) > 1e-12)
+        {
+          const double t = d0 / denom;
+          const gz::math::Vector3d point = _prev + t * seg;
+          double nearDist = 1e9;
+          std::size_t nearIdx = 0;
+          double ndx = 0.0, ndz = 0.0;
+          for (std::size_t i = 0; i < kTargetCount; ++i)
+          {
+            const double theta = TargetAngleRad(_ball.team, i) - rune.hubAngle;
+            const gz::math::Vector3d center(
+                axis.X() + this->targetRadius * std::cos(theta),
+                axis.Y(),
+                axis.Z() + this->targetRadius * std::sin(theta));
+            const double dx = point.X() - center.X();
+            const double dz = point.Z() - center.Z();
+            const double dist = std::sqrt(dx * dx + dz * dz);
+            if (dist < nearDist) { nearDist = dist; nearIdx = i; ndx = dx; ndz = dz; }
+          }
+          int pendingIdx = -1;
+          for (std::size_t i = 0; i < kTargetCount; ++i)
+          {
+            if (rune.lights[i] == LightState::kPending) { pendingIdx = static_cast<int>(i); break; }
+          }
+          double pdx = 0.0, pdz = 0.0, pdist = -1.0;
+          if (pendingIdx >= 0)
+          {
+            const double theta = TargetAngleRad(_ball.team, pendingIdx) - rune.hubAngle;
+            const gz::math::Vector3d center(
+                axis.X() + this->targetRadius * std::cos(theta),
+                axis.Y(),
+                axis.Z() + this->targetRadius * std::sin(theta));
+            pdx = point.X() - center.X();
+            pdz = point.Z() - center.Z();
+            pdist = std::sqrt(pdx * pdx + pdz * pdz);
+          }
+          double ahead = 0.0;
+          if (pendingIdx >= 0)
+          {
+            const double theta = TargetAngleRad(_ball.team, pendingIdx) - rune.hubAngle;
+            ahead = this->targetRadius * rune.hubSpeed *
+              (pdx * std::sin(theta) - pdz * std::cos(theta));
+          }
+          gzmsg << "[RobominiSim] MISS mode=" << rune.mode
+                << " pending=" << pendingIdx
+                << " pdist=" << pdist << " pdx=" << pdx << " pdz=" << pdz
+                << " ahead=" << ahead
+                << " ball=" << _ball.name
+                << " nearest=" << nearIdx << " miss=" << nearDist
+                << " dx=" << ndx << " dz=" << ndz
+                << " y=" << point.Y() << std::endl;
+        }
+      }
       return;
+    }
 
     const bool direct = this->IsDirectShot(_ball, segDir);
     _ball.hitReported = true;
