@@ -461,6 +461,16 @@ class RuneStateMachine:
             and now - self._pending_since >= self.switch_interval
         ):
             old_pending = self.pending
+            # 只剩最后一个未激活靶时没有别的靶可换：保持它继续待激活。
+            # 否则会把当前靶置 off、又因 exclude 排除它而选不出新靶，
+            # 导致 pending=None，此后 tick 再也不会触发，阶段永久卡死。
+            others = [
+                i for i in range(self.target_count)
+                if self.target_states[i] == TARGET_OFF and i != old_pending
+            ]
+            if not others:
+                self._pending_since = now
+                return TickResult(switched=False, old_pending=old_pending, new_pending=old_pending)
             self.target_states[old_pending] = TARGET_OFF
             self.pending = None
             self._pick_pending(now, exclude=old_pending)
