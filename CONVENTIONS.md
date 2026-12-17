@@ -4,7 +4,7 @@
 
 - **所有新写的代码一律用 C++17**，构建用 `ament_cmake` + `rclcpp`。
 - 不再新增 Python 节点、Python 调试脚本、Python 工具。
-- 已有的 Python 工具（`tools/vision_probe.py`、`tools/save_frame.py`）按需改写为 C++ 后可删除。
+- 调试探针 `tools/vision_probe.py` 保留；截图功能已由 C++ 的 `vision_node_cpp snap` 替代。
 - Shell 脚本（`run_sim.sh`、`scripts/build.sh`）保持 bash，不属于业务代码。
 
 ## 例外
